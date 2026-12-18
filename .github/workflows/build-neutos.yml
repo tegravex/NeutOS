@@ -14,6 +14,7 @@ jobs:
       - name: Patch Dockerfile pacman order and build image
         run: |
           sed -i 's/dkp-pacman -S switch-tools hactool --noconfirm && dkp-pacman -Syu --noconfirm/dkp-pacman -Syu --noconfirm \&\& dkp-pacman -S --needed --noconfirm switch-tools hactool/' Dockerfile
+          grep -n "dkp-pacman" Dockerfile
           docker build -t neutos-builder .
 
       - name: Compile package3 and fusee
