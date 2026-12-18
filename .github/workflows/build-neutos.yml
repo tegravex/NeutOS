@@ -16,18 +16,13 @@ jobs:
       - name: Mark repo safe for git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Install tools and build pinned libnx
+      - name: Install tools and build latest libnx
         run: |
           apt-get update && apt-get install -y git make python3-lz4
           dkp-pacman -Syu --noconfirm switch-tools hactool
-          HOST="github.com"
-          OWNER="switchbrew"
-          REPO="libnx"
-          git clone "https://${HOST}/${OWNER}/${REPO}.git" /tmp/libnx
-          cd /tmp/libnx
-          git checkout 146c3d1446d35546943c7b6cfcd479bc1f5e9b67
-          make -j$(nproc)
-          make -C nx install
+          git clone --depth 1 https://github.com /tmp/libnx
+          make -C /tmp/libnx -j$(nproc)
+          make -C /tmp/libnx/nx install
           rm -rf /tmp/libnx
 
       - name: Compile package3 and fusee
