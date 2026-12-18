@@ -6,31 +6,46 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: devkitpro/devkita64:latest
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Mark repo safe for git
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      - name: Install tools and build latest libnx
-        run: |
-          apt-get update && apt-get install -y git make python3-lz4
-          dkp-pacman -Syu --noconfirm switch-tools hactool
-          git clone --depth 1 https://github.com /tmp/libnx
-          make -C /tmp/libnx -j$(nproc)
-          make -C /tmp/libnx/nx install
-          rm -rf /tmp/libnx
+      - name: Build Docker image from fork Dockerfile
+        run: docker build -t neutos-builder .
 
       - name: Compile package3 and fusee
-        run: make -j$(nproc)
+        run: |
+          docker run --rm \
+            --user root \
+            -e HOME=/root \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -w /work \
+            neutos-builder \
+            bash -euo pipefail -c '
+              DKP="${DEVKITPRO:-/opt/devkitpro}"
+              git config --global --add safe.directory "*"
+              if ! grep -rq "FsStorageForBatchRead" "${DKP}/libnx/include" 2>/dev/null; then
+                HOST="github.com"
+                OWNER="switchbrew"
+                REPO="libnx"
+                git clone --depth 1 "https://${HOST}/${OWNER}/${REPO}.git" /tmp/libnx
+                make -C /tmp/libnx -j"$(nproc)"
+                make -C /tmp/libnx install
+                rm -rf /tmp/libnx
+              fi
+              make -j"$(nproc)"
+              if [ -d /work/out ]; then
+                chown -R "${HOST_UID}:${HOST_GID}" /work/out
+              fi
+            '
 
       - name: Upload built files
         uses: actions/upload-artifact@v4
         with:
           name: neutos-build
+          if-no-files-found: error
           path: |
             out/
