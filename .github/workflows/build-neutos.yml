@@ -39,7 +39,7 @@ jobs:
                 make -C /tmp/libnx install
                 rm -rf /tmp/libnx
               fi
-              make -j"$(nproc)"
+              make -j"$(nproc)" || make -j1
               if [ -d /work/out ]; then
                 chown -R "${HOST_UID}:${HOST_GID}" /work/out
               fi
