@@ -64,7 +64,7 @@ int main(int argc, char **argv)
     }
 
     if (can_reboot) {
-        FILE *f = fopen("sdmc:/atmosphere/reboot_payload.bin", "rb");
+        FILE *f = fopen("sdmc:/neutos/reboot_payload.bin", "rb");
         if (f == NULL) {
             printf("Failed to open atmosphere/reboot_payload.bin!\n");
             can_reboot = false;

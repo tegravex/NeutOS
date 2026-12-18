@@ -227,7 +227,7 @@ namespace ams::boot2 {
         void IterateOverFlaggedProgramsOnSdCard(F f) {
             /* Validate that the contents directory exists. */
             fs::DirectoryHandle contents_dir;
-            if (R_FAILED(fs::OpenDirectory(std::addressof(contents_dir), "sdmc:/atmosphere/contents", fs::OpenDirectoryMode_Directory))) {
+            if (R_FAILED(fs::OpenDirectory(std::addressof(contents_dir), "sdmc:/neutos/contents", fs::OpenDirectoryMode_Directory))) {
                 return;
             }
             ON_SCOPE_EXIT { fs::CloseDirectory(contents_dir); };
@@ -261,7 +261,7 @@ namespace ams::boot2 {
                 /* Read the mitm list off the SD card. */
                 {
                     char path[fs::EntryNameLengthMax];
-                    util::SNPrintf(path, sizeof(path), "sdmc:/atmosphere/contents/%016" PRIx64 "/mitm.lst", static_cast<u64>(program_id));
+                    util::SNPrintf(path, sizeof(path), "sdmc:/neutos/contents/%016" PRIx64 "/mitm.lst", static_cast<u64>(program_id));
 
                     fs::FileHandle f;
                     if (R_FAILED(fs::OpenFile(std::addressof(f), path, fs::OpenMode_Read))) {

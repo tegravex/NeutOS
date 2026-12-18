@@ -1073,7 +1073,7 @@ namespace ams::dmnt::cheat::impl {
             fs::FileHandle file;
             {
                 char path[fs::EntryNameLengthMax + 1];
-                util::SNPrintf(path, sizeof(path), "sdmc:/atmosphere/contents/%016lx/cheats/%02x%02x%02x%02x%02x%02x%02x%02x.txt", program_id.value,
+                util::SNPrintf(path, sizeof(path), "sdmc:/neutos/contents/%016lx/cheats/%02x%02x%02x%02x%02x%02x%02x%02x.txt", program_id.value,
                         module_id[0], module_id[1], module_id[2], module_id[3], module_id[4], module_id[5], module_id[6], module_id[7]);
                 if (R_FAILED(fs::OpenFile(std::addressof(file), path, fs::OpenMode_Read))) {
                     return false;
@@ -1110,7 +1110,7 @@ namespace ams::dmnt::cheat::impl {
             fs::FileHandle file;
             {
                 char path[fs::EntryNameLengthMax + 1];
-                util::SNPrintf(path, sizeof(path), "sdmc:/atmosphere/contents/%016lx/cheats/toggles.txt", program_id.value);
+                util::SNPrintf(path, sizeof(path), "sdmc:/neutos/contents/%016lx/cheats/toggles.txt", program_id.value);
                 if (R_FAILED(fs::OpenFile(std::addressof(file), path, fs::OpenMode_Read))) {
                     /* No file presence is allowed. */
                     return true;
@@ -1145,7 +1145,7 @@ namespace ams::dmnt::cheat::impl {
             fs::FileHandle file;
             {
                 char path[fs::EntryNameLengthMax + 1];
-                util::SNPrintf(path, sizeof(path), "sdmc:/atmosphere/contents/%016lx/cheats/toggles.txt", program_id.value);
+                util::SNPrintf(path, sizeof(path), "sdmc:/neutos/contents/%016lx/cheats/toggles.txt", program_id.value);
                 R_DISCARD(fs::DeleteFile(path));
                 R_DISCARD(fs::CreateFile(path, 0));
                 if (R_FAILED(fs::OpenFile(std::addressof(file), path, fs::OpenMode_Write | fs::OpenMode_AllowAppend))) {

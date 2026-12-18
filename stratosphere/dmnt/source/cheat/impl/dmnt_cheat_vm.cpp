@@ -21,12 +21,12 @@ namespace ams::dmnt::cheat::impl {
 
     void CheatVirtualMachine::DebugLog(u32 log_id, u64 value) {
         /* Just unconditionally try to create the log folder. */
-        R_DISCARD(fs::EnsureDirectory("sdmc:/atmosphere/cheat_vm_logs"));
+        R_DISCARD(fs::EnsureDirectory("sdmc:/neutos/cheat_vm_logs"));
 
         fs::FileHandle log_file;
         {
             char log_path[fs::EntryNameLengthMax + 1];
-            util::SNPrintf(log_path, sizeof(log_path), "sdmc:/atmosphere/cheat_vm_logs/%08x.log", log_id);
+            util::SNPrintf(log_path, sizeof(log_path), "sdmc:/neutos/cheat_vm_logs/%08x.log", log_id);
             if (R_FAILED(fs::OpenFile(std::addressof(log_file), log_path, fs::OpenMode_Write | fs::OpenMode_AllowAppend))) {
                 return;
             }
@@ -46,9 +46,9 @@ namespace ams::dmnt::cheat::impl {
     void CheatVirtualMachine::OpenDebugLogFile() {
         #ifdef DMNT_CHEAT_VM_DEBUG_LOG
         CloseDebugLogFile();
-        fs::EnsureDirectory("sdmc:/atmosphere/cheat_vm_logs");
-        fs::CreateFile("sdmc:/atmosphere/cheat_vm_logs/debug_log.txt", 0);
-        R_ABORT_UNLESS(fs::OpenFile(std::addressof(m_debug_log_file), "sdmc:/atmosphere/cheat_vm_logs/debug_log.txt", fs::OpenMode_Write | fs::OpenMode_AllowAppend));
+        fs::EnsureDirectory("sdmc:/neutos/cheat_vm_logs");
+        fs::CreateFile("sdmc:/neutos/cheat_vm_logs/debug_log.txt", 0);
+        R_ABORT_UNLESS(fs::OpenFile(std::addressof(m_debug_log_file), "sdmc:/neutos/cheat_vm_logs/debug_log.txt", fs::OpenMode_Write | fs::OpenMode_AllowAppend));
         m_debug_log_file_offset = 0;
         m_has_debug_log_file = true;
         #endif

@@ -597,7 +597,7 @@ namespace ams::nxboot {
             /* Parse usb setting from system_settings.ini */
             {
                 IniSectionList sections;
-                if (ParseIniSafe(sections, "sdmc:/atmosphere/config/system_settings.ini")) {
+                if (ParseIniSafe(sections, "sdmc:/neutos/config/system_settings.ini")) {
                     for (const auto &section : sections) {
                         /* We only care about the [usb] section. */
                         if (std::strcmp(section.name, "usb")) {
@@ -622,7 +622,7 @@ namespace ams::nxboot {
             {
                 /* Try to use an sd card file, if present. */
                 fs::FileHandle exo_file;
-                if (R_SUCCEEDED(fs::OpenFile(std::addressof(exo_file), "sdmc:/atmosphere/exosphere.bin", fs::OpenMode_Read))) {
+                if (R_SUCCEEDED(fs::OpenFile(std::addressof(exo_file), "sdmc:/neutos/exosphere.bin", fs::OpenMode_Read))) {
                     ON_SCOPE_EXIT { fs::CloseFile(exo_file); };
 
                     /* Note that we're using sd_exo. */
@@ -654,7 +654,7 @@ namespace ams::nxboot {
                 {
                     /* Try to use an sd card file, if present. */
                     fs::FileHandle mariko_program_file;
-                    if (R_SUCCEEDED(fs::OpenFile(std::addressof(mariko_program_file), "sdmc:/atmosphere/mariko_fatal.bin", fs::OpenMode_Read))) {
+                    if (R_SUCCEEDED(fs::OpenFile(std::addressof(mariko_program_file), "sdmc:/neutos/mariko_fatal.bin", fs::OpenMode_Read))) {
                         ON_SCOPE_EXIT { fs::CloseFile(mariko_program_file); };
 
                         /* Note that we're using sd mariko fatal. */
@@ -700,7 +700,7 @@ namespace ams::nxboot {
             /* First parse from ini. */
             {
                 IniSectionList sections;
-                if (ParseIniSafe(sections, "sdmc:/atmosphere/config/stratosphere.ini")) {
+                if (ParseIniSafe(sections, "sdmc:/neutos/config/stratosphere.ini")) {
                     for (const auto &section : sections) {
                         /* We only care about the [stratosphere] section. */
                         if (std::strcmp(section.name, "stratosphere")) {

@@ -1,0 +1,27 @@
+name: Build Neutos
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install lz4
+        run: apt-get update && apt-get install -y python3-lz4
+
+      - name: Compile package3 and fusee
+        run: make -j$(nproc)
+
+      - name: Upload built files
+        uses: actions/upload-artifact@v4
+        with:
+          name: neutos-build
+          path: |
+            out/

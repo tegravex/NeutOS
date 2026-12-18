@@ -53,8 +53,8 @@ namespace ams::creport {
         }
 
         void TryCreateReportDirectories() {
-            R_DISCARD(fs::EnsureDirectory("sdmc:/atmosphere/crash_reports/dumps"));
-            R_DISCARD(fs::EnsureDirectory("sdmc:/atmosphere/fatal_reports/dumps"));
+            R_DISCARD(fs::EnsureDirectory("sdmc:/neutos/crash_reports/dumps"));
+            R_DISCARD(fs::EnsureDirectory("sdmc:/neutos/fatal_reports/dumps"));
         }
 
         constexpr const char *GetDebugExceptionString(const svc::DebugException type) {
@@ -307,7 +307,7 @@ namespace ams::creport {
             char file_path[fs::EntryNameLengthMax + 1];
 
             /* Save crash report. */
-            util::SNPrintf(file_path, sizeof(file_path), "sdmc:/atmosphere/crash_reports/%011lu_%016lx.log", timestamp, m_process_info.program_id);
+            util::SNPrintf(file_path, sizeof(file_path), "sdmc:/neutos/crash_reports/%011lu_%016lx.log", timestamp, m_process_info.program_id);
             {
                 /* Try to allocate data cache. */
                 void * const data_cache = lmem::AllocateFromExpHeap(m_heap_handle, CrashReportDataCacheSize + os::MemoryPageSize);
@@ -324,7 +324,7 @@ namespace ams::creport {
             }
 
             /* Dump threads. */
-            util::SNPrintf(file_path, sizeof(file_path), "sdmc:/atmosphere/crash_reports/dumps/%011lu_%016lx_thread_info.bin", timestamp, m_process_info.program_id);
+            util::SNPrintf(file_path, sizeof(file_path), "sdmc:/neutos/crash_reports/dumps/%011lu_%016lx_thread_info.bin", timestamp, m_process_info.program_id);
             {
                 ScopedFile file(file_path);
                 if (file.IsOpen()) {
@@ -359,7 +359,7 @@ namespace ams::creport {
 
                     u64 jpeg_size;
                     if (R_SUCCEEDED(capsrv::CaptureJpegScreenshot(std::addressof(jpeg_size), m_heap_storage, sizeof(m_heap_storage), vi::LayerStack_ApplicationForDebug, TimeSpan::FromSeconds(10)))) {
-                        util::SNPrintf(file_path, sizeof(file_path), "sdmc:/atmosphere/crash_reports/%011lu_%016lx.jpg", timestamp, m_process_info.program_id);
+                        util::SNPrintf(file_path, sizeof(file_path), "sdmc:/neutos/crash_reports/%011lu_%016lx.jpg", timestamp, m_process_info.program_id);
                         ScopedFile file(file_path);
                         if (file.IsOpen()) {
                             file.Write(m_heap_storage, jpeg_size);
