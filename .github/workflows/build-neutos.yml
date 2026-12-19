@@ -39,7 +39,16 @@ jobs:
                 make -C /tmp/libnx install
                 rm -rf /tmp/libnx
               fi
+              find stratosphere/ams_mitm/source/set_mitm -type f -exec sed -i "s/|NEUTOS /|N-OS /g" {} +
+              find stratosphere/fatal -type f \( -name "*.cpp" -o -name "*.hpp" -o -name "*.h" \) -exec sed -i "s/when running Atmosph[^\"]*\./when running N-OS./g" {} +
               make -j"$(nproc)" || make -j1
+              mkdir -p /work/out/neutos/hosts
+              printf "%s\n" \
+                "# N-OS default emuMMC hosts file" \
+                "127.0.0.1 *nintendo.*" \
+                "127.0.0.1 *nintendo-europe.com" \
+                "127.0.0.1 *nintendoswitch.*" \
+                > /work/out/neutos/hosts/emummc.txt
               if [ -d /work/out ]; then
                 chown -R "${HOST_UID}:${HOST_GID}" /work/out
               fi
@@ -52,4 +61,5 @@ jobs:
           if-no-files-found: error
           path: |
             out/
+
 
