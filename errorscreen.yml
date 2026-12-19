@@ -1,0 +1,102 @@
+name: error screen
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      bg_color_rgb565:
+        description: "RGB565 background hex (e.g. 0x0000 black, 0x001F blue, 0xF800 red)"
+        required: true
+        default: "0x0000"
+        type: string
+  push:
+    branches: [master]
+
+jobs:
+  error-screen:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          dkp-pacman -Syu --noconfirm switch-dev switch-glm switch-libjpeg-turbo devkitARM devkitarm-rules hactool
+          pip3 install --break-system-packages lz4 || pip3 install lz4
+
+      - name: Patch only post-HOS error screen text and colors
+        env:
+          BG_COLOR: ${{ inputs.bg_color_rgb565 || '0x0000' }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          bg_hex = os.environ["BG_COLOR"].strip()
+          if not re.fullmatch(r"0[xX][0-9A-Fa-f]{1,4}", bg_hex):
+              raise SystemExit(f"Invalid RGB565 hex value: {bg_hex}")
+
+          fatal_dir = Path("stratosphere/fatal")
+          banner_changed = False
+          colors_changed = False
+
+          for path in fatal_dir.rglob("*"):
+              if path.suffix not in {".cpp", ".hpp", ".h", ".c"}:
+                  continue
+              try:
+                  text = path.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+
+              updated = re.sub(
+                  r"A fatal error occurred when running (?:Atmosph[èe]re|NeutOS|N-OS)\.?",
+                  "an error occured when running N-OS",
+                  text,
+              )
+              if updated != text:
+                  banner_changed = True
+
+              after_bg = re.sub(
+                  r"(SetBackgroundColor\s*\(\s*)0x[0-9A-Fa-f]+(\s*\))",
+                  rf"\g<1>{bg_hex}\g<2>",
+                  updated,
+              )
+              after_fg = re.sub(
+                  r"(SetFontColor\s*\(\s*)0x[0-9A-Fa-f]+(\s*\))",
+                  r"\g<1>0xFFFF\g<2>",
+                  after_bg,
+              )
+              if after_fg != updated:
+                  colors_changed = True
+              if after_fg != text:
+                  path.write_text(after_fg, encoding="utf-8")
+
+          if not banner_changed:
+              raise SystemExit("Fatal banner string not found in stratosphere/fatal.")
+          if not colors_changed:
+              print("Warning: SetBackgroundColor/SetFontColor not found; check color helper names in stratosphere/fatal.")
+          PY
+
+      - name: Build fatal module only
+        run: make -C stratosphere/fatal -j$(nproc)
+
+      - name: Collect built fatal outputs
+        run: |
+          mkdir -p fatal-artifact
+          find stratosphere/fatal out -maxdepth 6 -type f \( -name "*fatal*" -o -name "*.nsp" -o -name "*.elf" -o -name "*.bin" \) -exec cp {} fatal-artifact/ \; 2>/dev/null || true
+          ls -la fatal-artifact
+
+      - name: Upload error screen build
+        uses: actions/upload-artifact@v4
+        with:
+          name: error-screen
+          path: fatal-artifact/
+          if-no-files-found: error
