@@ -1,0 +1,105 @@
+name: error screen
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      bg_color_rgb565:
+        description: "RGB565 background hex (e.g. 0x0000 black, 0x001F blue, 0xF800 red)"
+        required: true
+        default: "0x0000"
+        type: string
+  push:
+    branches: [master]
+
+jobs:
+  error-screen:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-lz4
+          dkp-pacman -S switch-tools hactool --noconfirm
+          dkp-pacman -Syu --noconfirm
+
+      - name: Patch only post-HOS error screen text and colors
+        env:
+          BG_COLOR: ${{ inputs.bg_color_rgb565 || '0x0000' }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          bg_hex = os.environ["BG_COLOR"].strip()
+          if not re.fullmatch(r"0[xX][0-9A-Fa-f]{1,4}", bg_hex):
+              raise SystemExit(f"Invalid RGB565 hex value: {bg_hex}")
+
+          target_banner = "an error occured when running N-OS"
+          fatal_dir = Path("stratosphere/fatal")
+          banner_ok = False
+          colors_changed = False
+
+          banner_pat = re.compile(
+              r"A fatal error occurred when running (?:Atmosph(?:è|e|\\u00e8|\\xc3\\xa8)re|NeutOS|N-OS)\.?"
+          )
+
+          for path in fatal_dir.rglob("*"):
+              if path.suffix not in {".cpp", ".hpp", ".h", ".c"}:
+                  continue
+              try:
+                  text = path.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+
+              updated = banner_pat.sub(target_banner, text)
+              if updated != text or target_banner in updated:
+                  banner_ok = True
+
+              after_bg = re.sub(
+                  r"(SetBackgroundColor\s*\(\s*)0x[0-9A-Fa-f]+(\s*\))",
+                  rf"\g<1>{bg_hex}\g<2>",
+                  updated,
+              )
+              after_fg = re.sub(
+                  r"(SetFontColor\s*\(\s*)0x[0-9A-Fa-f]+(\s*\))",
+                  r"\g<1>0xFFFF\g<2>",
+                  after_bg,
+              )
+              if after_fg != updated:
+                  colors_changed = True
+              if after_fg != text:
+                  path.write_text(after_fg, encoding="utf-8")
+
+          if not banner_ok:
+              raise SystemExit("Fatal banner string not found in stratosphere/fatal.")
+          if not colors_changed:
+              print("Warning: SetBackgroundColor/SetFontColor not found; check color helper names in stratosphere/fatal.")
+          PY
+
+      - name: Build fatal module only
+        run: make -C stratosphere/fatal -j$(nproc)
+
+      - name: Collect built fatal outputs
+        run: |
+          mkdir -p fatal-artifact
+          find stratosphere/fatal out -maxdepth 6 -type f \( -name "*fatal*" -o -name "*.nsp" -o -name "*.elf" -o -name "*.bin" \) -exec cp --parents {} fatal-artifact/ \; 2>/dev/null || true
+          ls -laR fatal-artifact
+
+      - name: Upload error screen build
+        uses: actions/upload-artifact@v5
+        with:
+          name: error-screen
+          path: fatal-artifact/
+          if-no-files-found: error
