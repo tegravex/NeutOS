@@ -1,0 +1,144 @@
+name: error screen
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      bg_color_rgb565:
+        description: "RGB565 background hex (e.g. 0x0000 black, 0x001F blue, 0xF800 red)"
+        required: true
+        default: "0x0000"
+        type: string
+  push:
+    branches: [master]
+
+jobs:
+  error-screen:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Patch only post-HOS error screen text and colors
+        env:
+          BG_COLOR: ${{ inputs.bg_color_rgb565 || '0x0000' }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          raw_bg = os.environ["BG_COLOR"].strip()
+          if not re.fullmatch(r"0[xX][0-9A-Fa-f]{1,4}", raw_bg):
+              raise SystemExit(f"Invalid RGB565 hex value: {raw_bg}")
+          bg_hex = f"0x{int(raw_bg, 16):04X}"
+
+          target_banner = "an error occured when running N-OS"
+          fatal_dir = Path("stratosphere/fatal")
+          token_pat = re.compile(
+              r'//[^\r\n]*'
+              r'|/\*[\s\S]*?\*/'
+              r'|(?P<raw>R"(?P<delim>[^\s()\\]{0,16})\((?P<raw_body>[\s\S]*?)\)(?P=delim)")'
+              r"|(?<![0-9A-Za-z_])'(?:\\.|[^'\\\r\n])+'"
+              r'|(?P<str>"(?P<str_body>(?:\\.|[^"\\\r\n])*)")'
+          )
+          banner_inner = re.compile(
+              r'A fatal error occurred (?:when|while) running '
+              r'(?:Atmosph(?:è|e|\\u00e8|\\U000000e8|\\xc3\\xa8|\\303\\250)re|NeutOS|N-OS)\.?',
+              re.IGNORECASE,
+          )
+          bg_pat = re.compile(r"(SetBackgroundColor\s*\(\s*)0x[0-9A-Fa-f]+(\s*\))")
+          fg_pat = re.compile(r"(SetFontColor\s*\(\s*)0x[0-9A-Fa-f]+(\s*\))")
+
+          banner_hits = 0
+          color_hits = 0
+
+          def patch_banner(text):
+              hits = 0
+
+              def on_token(m):
+                  nonlocal hits
+                  if m.group("raw") is not None:
+                      delim = m.group("delim")
+                      new_body, n = banner_inner.subn(target_banner, m.group("raw_body"))
+                      hits += n
+                      return f'R"{delim}({new_body}){delim}"'
+                  if m.group("str") is not None:
+                      new_body, n = banner_inner.subn(target_banner, m.group("str_body"))
+                      hits += n
+                      return f'"{new_body}"'
+                  return m.group(0)
+
+              return token_pat.sub(on_token, text), hits
+
+          for path in sorted(fatal_dir.rglob("*")):
+              if path.suffix not in {".cpp", ".hpp", ".h", ".c"}:
+                  continue
+              try:
+                  text = path.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+
+              updated, b_count = patch_banner(text)
+              updated, bg_count = bg_pat.subn(rf"\g<1>{bg_hex}\g<2>", updated)
+              updated, fg_count = fg_pat.subn(r"\g<1>0xFFFF\g<2>", updated)
+
+              banner_hits += b_count
+              color_hits += bg_count + fg_count
+
+              if updated != text:
+                  print(f"Patched: {path}")
+                  path.write_text(updated, encoding="utf-8")
+
+          print(f"Normalized background color: {bg_hex}")
+          print(f"Banner replacements: {banner_hits}")
+          print(f"Color replacements: {color_hits}")
+          PY
+
+      - name: Build Docker environment from repo Dockerfile
+        run: |
+          set -euxo pipefail
+          if grep -Eq '^[[:space:]]*(COPY|ADD)[[:space:]]' Dockerfile; then
+            docker build -t neutos-env -f Dockerfile .
+          else
+            EMPTY_CTX="$(mktemp -d)"
+            trap 'rm -rf "$EMPTY_CTX"' EXIT
+            docker build -t neutos-env -f Dockerfile "$EMPTY_CTX"
+          fi
+
+      - name: Compile firmware inside neutos-env as runner UID
+        run: |
+          set -euxo pipefail
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/work \
+            -v "$PWD:/work" \
+            -w /work \
+            neutos-env \
+            make -j"$(nproc)"
+
+      - name: Collect built fatal outputs
+        run: |
+          set -euxo pipefail
+          mkdir -p fatal-artifact
+          for dir in out stratosphere/fatal; do
+            if [ -d "$dir" ]; then
+              find "$dir" -maxdepth 6 -type f \( -name "*fatal*" -o -name "*.nsp" -o -name "*.elf" -o -name "*.bin" \) -exec cp --parents {} fatal-artifact/ \;
+            fi
+          done
+          ls -laR fatal-artifact
+
+      - name: Upload error screen build
+        uses: actions/upload-artifact@v5
+        with:
+          name: error-screen
+          path: fatal-artifact/
+          if-no-files-found: error
