@@ -72,6 +72,7 @@ jobs:
             neutos-env \
             bash -lc '
               set -euxo pipefail
+              sudo chown -R "$(id -u):$(id -g)" /work
               sudo dkp-pacman -Syu --noconfirm switch-curl switch-jansson switch-minizip switch-zlib switch-mbedtls || true
               make -j"$(nproc)"
               make -C troposphere/nos_toolbox -j"$(nproc)"
@@ -105,3 +106,4 @@ jobs:
           files: |
             ${{ steps.meta.outputs.tag }}.zip
             troposphere/nos_toolbox/NOS-Toolbox.nro
+
