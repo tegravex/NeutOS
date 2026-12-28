@@ -73,7 +73,7 @@ jobs:
             bash -lc '
               set -uo pipefail
               sudo chown -R "$(id -u):$(id -g)" /work
-              sudo dkp-pacman -Syu --noconfirm switch-curl switch-jansson switch-minizip switch-zlib switch-mbedtls || true
+              sudo dkp-pacman -Syu --noconfirm switch-libarchive || true
               if ! make -j"$(nproc)" > /tmp/build.log 2>&1; then
                 grep -nE "error:|Error [0-9]+|undefined reference|No such file" /tmp/build.log | tail -n 30
                 exit 1

@@ -1,4 +1,3 @@
-
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -8,7 +7,8 @@
 #include <switch.h>
 #include <curl/curl.h>
 #include <jansson.h>
-#include <minizip/unzip.h>
+#include <archive.h>
+#include <archive_entry.h>
 
 struct ShopApp {
     std::string name;
@@ -93,42 +93,45 @@ static bool HttpDownloadFile(const std::string &url, const std::string &dest) {
 }
 
 static bool ExtractZip(const std::string &zip_path, const std::string &dest_root) {
-    unzFile uf = unzOpen(zip_path.c_str());
-    if (!uf) return false;
-    unz_global_info gi{};
-    if (unzGetGlobalInfo(uf, &gi) != UNZ_OK) { unzClose(uf); return false; }
+    struct archive *a = archive_read_new();
+    archive_read_support_format_all(a);
+    archive_read_support_filter_all(a);
+    if (archive_read_open_filename(a, zip_path.c_str(), 10240) != ARCHIVE_OK) {
+        archive_read_free(a);
+        return false;
+    }
 
+    struct archive_entry *entry = nullptr;
     std::vector<u8> buf(0x10000);
-    for (uLong i = 0; i < gi.number_entry; ++i) {
-        unz_file_info fi{};
-        char fname[512]{};
-        if (unzGetCurrentFileInfo(uf, &fi, fname, sizeof(fname), nullptr, 0, nullptr, 0) != UNZ_OK) break;
+    while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+        const char *pathname = archive_entry_pathname(entry);
+        if (!pathname) continue;
 
         std::string full = dest_root;
         if (!full.empty() && full.back() != '/') full.push_back('/');
-        full += fname;
+        full += pathname;
 
-        if (full.back() == '/') {
+        if (archive_entry_filetype(entry) == AE_IFDIR || (!full.empty() && full.back() == '/')) {
             EnsureDirRecursive(full);
+            archive_read_data_skip(a);
         } else {
             size_t slash = full.find_last_of('/');
             if (slash != std::string::npos) EnsureDirRecursive(full.substr(0, slash));
             if (full == "sdmc:/switch/NOS-Toolbox/NOS-Toolbox.nro") full += ".new";
-            if (unzOpenCurrentFile(uf) == UNZ_OK) {
-                FILE *out = std::fopen(full.c_str(), "wb");
-                if (out) {
-                    int n = 0;
-                    while ((n = unzReadCurrentFile(uf, buf.data(), buf.size())) > 0) {
-                        std::fwrite(buf.data(), 1, n, out);
-                    }
-                    std::fclose(out);
+            FILE *out = std::fopen(full.c_str(), "wb");
+            if (out) {
+                la_ssize_t r = 0;
+                while ((r = archive_read_data(a, buf.data(), buf.size())) > 0) {
+                    std::fwrite(buf.data(), 1, static_cast<size_t>(r), out);
                 }
-                unzCloseCurrentFile(uf);
+                std::fclose(out);
+            } else {
+                archive_read_data_skip(a);
             }
         }
-        if ((i + 1) < gi.number_entry && unzGoToNextFile(uf) != UNZ_OK) break;
     }
-    unzClose(uf);
+    archive_read_close(a);
+    archive_read_free(a);
     return true;
 }
 
@@ -160,7 +163,6 @@ static bool ResolveLatestReleaseAsset(const std::string &repo, const std::string
     json_decref(root);
     return found;
 }
-
 static std::string ReadInstalledVersion() {
     FILE *f = std::fopen(kVersionFile, "rb");
     if (!f) return "unknown";
