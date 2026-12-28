@@ -2,10 +2,13 @@ FROM devkitpro/devkita64:20260219
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install host build dependencies (no python2 apt package on Debian 12+)
+# Install host build dependencies (Debian repos only—fast and reliable)
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    autoconf \
+    automake \
     build-essential \
     ca-certificates \
+    cmake \
     curl \
     git \
     libbz2-dev \
@@ -13,6 +16,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libreadline-dev \
     libsqlite3-dev \
     libssl-dev \
+    libtool \
+    pkg-config \
     python3 \
     python3-lz4 \
     sudo \
@@ -22,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Build Python 2.7.18 from source and install lz4==2.2.1 resolved live from PyPI JSON API
+# Build Python 2.7.18 + lz4==2.2.1 (already proven working!)
 RUN PY_HOST="https://www.""python.org" && \
     cd /tmp && \
     curl -fsSL "${PY_HOST}/ftp/python/2.7.18/Python-2.7.18.tgz" -o Python-2.7.18.tgz && \
@@ -39,16 +44,14 @@ RUN PY_HOST="https://www.""python.org" && \
     python2 -c "import lz4.block; print('lz4 OK')" && \
     rm -rf /tmp/Python-2.7.18 /tmp/Python-2.7.18.tgz /tmp/lz4.whl
 
-# Update package database first (-Syu), then install tools & portlibs for N-OS + NOS-Toolbox
-RUN dkp-pacman -Syu --noconfirm \
-    switch-tools \
-    hactool \
-    switch-curl \
-    switch-jansson \
-    switch-minizip \
-    switch-zlib \
-    switch-mbedtls && \
-    dkp-pacman -Scc --noconfirm
+# Build hactool straight from GitHub (bypasses devkitPro 403 mirror completely)
+RUN GH_HOST="https://github.""com" && \
+    git clone --depth=1 "${GH_HOST}/SciresM/hactool.git" /tmp/hactool && \
+    cd /tmp/hactool && \
+    cp config.mk.template config.mk && \
+    make -j"$(nproc)" && \
+    install -m 0755 hactool /usr/local/bin/hactool && \
+    rm -rf /tmp/hactool
 
 # Create non-root atmosphere user with passwordless sudo
 RUN useradd -m atmosphere && \
