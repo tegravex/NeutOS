@@ -37,44 +37,24 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Auto-brand System Settings & SD paths as N-OS (neutos)
+      - name: Brand System Settings version as N-OS
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          exts = {".cpp", ".c", ".hpp", ".h", ".s", ".S"}
-          folders = ["fusee", "stratosphere", "exosphere", "mesosphere", "troposphere", "libraries"]
-
-          for folder in folders:
-              root = Path(folder)
-              if not root.exists():
-                  continue
-              for p in root.rglob("*"):
-                  if p.suffix not in exts or not p.is_file():
-                      continue
-                  text = p.read_text(encoding="utf-8", errors="ignore")
-                  new_text = (
-                      text.replace("|AMS ", "|N-OS ")
-                          .replace("sdmc:/atmosphere/", "sdmc:/neutos/")
-                          .replace("sdmc:/atmosphere\"", "sdmc:/neutos\"")
-                          .replace("\"/atmosphere/", "\"/neutos/")
-                          .replace("\"/atmosphere\"", "\"/neutos\"")
-                  )
-                  if new_text != text:
-                      p.write_text(new_text, encoding="utf-8")
-                      print("Updated:", p)
+          for p in Path("stratosphere/ams_mitm").rglob("*.cpp"):
+              text = p.read_text(encoding="utf-8", errors="ignore")
+              if "|AMS " in text:
+                  p.write_text(text.replace("|AMS ", "|N-OS "), encoding="utf-8")
+                  print("Branded:", p)
           PY
 
-      - name: Build Docker environment from repo Dockerfile
+      - name: Build Docker environment
         run: |
           set -euxo pipefail
-          if grep -Eq '^[[:space:]]*(COPY|ADD)[[:space:]]' Dockerfile; then
-            docker build -t neutos-env -f Dockerfile .
-          else
-            EMPTY_CTX="$(mktemp -d)"
-            trap 'rm -rf "$EMPTY_CTX"' EXIT
-            docker build -t neutos-env -f Dockerfile "$EMPTY_CTX"
-          fi
+          EMPTY_CTX="$(mktemp -d)"
+          trap 'rm -rf "$EMPTY_CTX"' EXIT
+          docker build -t neutos-env -f Dockerfile "$EMPTY_CTX"
 
       - name: Compile N-OS CFW
         run: |
@@ -95,29 +75,42 @@ jobs:
               fi
             '
 
-      - name: Package dist/
+      - name: Package dist/ with neutos.bin & default folders
         run: |
           set -euxo pipefail
           sudo chown -R "$(id -u):$(id -g)" .
           rm -rf dist
-          mkdir -p dist/neutos
+          mkdir -p dist/atmosphere/hosts \
+                   dist/atmosphere/automatic_backups \
+                   dist/atmosphere/contents \
+                   dist/atmosphere/config \
+                   dist/atmosphere/exefs_patches \
+                   dist/atmosphere/kip_patches \
+                   dist/bootloader/payloads \
+                   dist/switch
+
           AMS_ZIP="$(find out -maxdepth 4 -type f -name "*.zip" ! -name "*-debug*" | head -n 1)"
-          AMS_OUT="$(find out -maxdepth 4 -type d \( -name "atmosphere-*" -o -name "neutos-*" \) ! -name "*-debug*" | head -n 1)"
           if [ -n "$AMS_ZIP" ] && [ -f "$AMS_ZIP" ]; then
             unzip -q "$AMS_ZIP" -d dist/
-          elif [ -n "$AMS_OUT" ] && [ -d "$AMS_OUT" ]; then
-            cp -r "$AMS_OUT"/* dist/
-          else
-            PKG3="$(find out -type f -name "package3" | head -n 1)"
-            test -n "$PKG3"
-            cp "$PKG3" dist/neutos/package3
           fi
-          if [ -d dist/atmosphere ]; then
-            cp -a dist/atmosphere/. dist/neutos/
-            rm -rf dist/atmosphere
-          fi
-          test -s dist/neutos/package3
-          printf "%s\n" "${{ steps.meta.outputs.tag }}" > dist/neutos/version.txt
+
+          FUSEE_BIN="$(find out -type f -name "fusee.bin" | head -n 1)"
+          test -n "$FUSEE_BIN"
+          cp "$FUSEE_BIN" dist/neutos.bin
+          cp "$FUSEE_BIN" dist/bootloader/payloads/neutos.bin
+
+          cat <<'EOF' > dist/atmosphere/hosts/emummc.txt
+          # Block Nintendo telemetry & update servers on emuMMC
+          127.0.0.1 *nintendo.*
+          127.0.0.1 *nintendo-europe.com
+          127.0.0.1 *nintendoswitch.*
+          95.216.149.205 *conntest.nintendowifi.net
+          95.216.149.205 *ctest.cdn.nintendo.net
+          EOF
+
+          test -s dist/atmosphere/package3
+          test -s dist/neutos.bin
+          printf "%s\n" "${{ steps.meta.outputs.tag }}" > dist/atmosphere/version.txt
           (cd dist && zip -r "../${{ steps.meta.outputs.tag }}.zip" .)
 
       - name: Upload Private Test Artifact
@@ -133,6 +126,6 @@ jobs:
           name: ${{ steps.meta.outputs.tag }}
           draft: true
           body: |
-            Private N-OS CFW test build with `sdmc:/neutos/` SD paths.
+            Private N-OS CFW build with `neutos.bin`, `|N-OS` version branding, and preconfigured `hosts/emummc.txt`.
           files: |
             ${{ steps.meta.outputs.tag }}.zip
