@@ -1,0 +1,108 @@
+name: Build & Release N-OS
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (leave blank to auto-generate)"
+        required: false
+        default: ""
+        type: string
+  push:
+    branches: [master]
+    paths:
+      - "delay.txt"
+
+jobs:
+  release-nos:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Compute release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          TAG="$(printf '%s' "$INPUT_TAG" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')"
+          if [ -z "$TAG" ]; then
+            TAG="N-OS-$(date -u +%Y.%m.%d)-$(git rev-parse --short HEAD)"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Auto-brand System Settings version as N-OS
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          for p in Path("stratosphere/ams_mitm").rglob("*.cpp"):
+              text = p.read_text(encoding="utf-8", errors="ignore")
+              if "|AMS " in text:
+                  p.write_text(text.replace("|AMS ", "|N-OS "), encoding="utf-8")
+                  print("Updated:", p)
+          PY
+
+      - name: Build Docker environment from repo Dockerfile
+        run: |
+          set -euxo pipefail
+          if grep -Eq '^[[:space:]]*(COPY|ADD)[[:space:]]' Dockerfile; then
+            docker build -t neutos-env -f Dockerfile .
+          else
+            EMPTY_CTX="$(mktemp -d)"
+            trap 'rm -rf "$EMPTY_CTX"' EXIT
+            docker build -t neutos-env -f Dockerfile "$EMPTY_CTX"
+          fi
+
+      - name: Install portlibs & compile N-OS + NOS-Toolbox.nro
+        run: |
+          set -euxo pipefail
+          docker run --rm \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/work \
+            -v "$PWD:/work" \
+            -w /work \
+            neutos-env \
+            bash -lc '
+              set -euxo pipefail
+              sudo dkp-pacman -Syu --noconfirm switch-curl switch-jansson switch-minizip switch-zlib switch-mbedtls
+              make -j"$(nproc)"
+              make -C troposphere/nos_toolbox -j"$(nproc)"
+            '
+
+      - name: Package dist/ with /switch/NOS-Toolbox/NOS-Toolbox.nro
+        run: |
+          set -euxo pipefail
+          rm -rf dist
+          mkdir -p dist/switch/NOS-Toolbox dist/neutos
+          AMS_OUT="$(find out -maxdepth 4 -type d -name "atmosphere-out" | head -n 1)"
+          if [ -n "$AMS_OUT" ] && [ -d "$AMS_OUT" ]; then
+            cp -r "$AMS_OUT"/* dist/
+          fi
+          if [ -d dist/atmosphere ]; then
+            cp -a dist/atmosphere/. dist/neutos/
+            rm -rf dist/atmosphere
+          fi
+          test -s dist/neutos/package3
+          cp troposphere/nos_toolbox/NOS-Toolbox.nro dist/switch/NOS-Toolbox/NOS-Toolbox.nro
+          printf "%s\n" "${{ steps.meta.outputs.tag }}" > dist/neutos/version.txt
+          (cd dist && zip -r "../${{ steps.meta.outputs.tag }}.zip" .)
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.tag }}
+          body: |
+            Automated N-OS release including `NOS-Toolbox.nro` in `/switch/NOS-Toolbox/NOS-Toolbox.nro`.
+          files: |
+            ${{ steps.meta.outputs.tag }}.zip
+            troposphere/nos_toolbox/NOS-Toolbox.nro
+
