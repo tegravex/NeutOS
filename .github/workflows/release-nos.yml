@@ -37,16 +37,32 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Auto-brand System Settings version as N-OS
+      - name: Auto-brand System Settings & SD paths as N-OS (neutos)
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          for p in Path("stratosphere/ams_mitm").rglob("*.cpp"):
-              text = p.read_text(encoding="utf-8", errors="ignore")
-              if "|AMS " in text:
-                  p.write_text(text.replace("|AMS ", "|N-OS "), encoding="utf-8")
-                  print("Updated:", p)
+          exts = {".cpp", ".c", ".hpp", ".h", ".s", ".S"}
+          folders = ["fusee", "stratosphere", "exosphere", "mesosphere", "troposphere", "libraries"]
+
+          for folder in folders:
+              root = Path(folder)
+              if not root.exists():
+                  continue
+              for p in root.rglob("*"):
+                  if p.suffix not in exts or not p.is_file():
+                      continue
+                  text = p.read_text(encoding="utf-8", errors="ignore")
+                  new_text = (
+                      text.replace("|AMS ", "|N-OS ")
+                          .replace("sdmc:/atmosphere/", "sdmc:/neutos/")
+                          .replace("sdmc:/atmosphere\"", "sdmc:/neutos\"")
+                          .replace("\"/atmosphere/", "\"/neutos/")
+                          .replace("\"/atmosphere\"", "\"/neutos\"")
+                  )
+                  if new_text != text:
+                      p.write_text(new_text, encoding="utf-8")
+                      print("Updated:", p)
           PY
 
       - name: Build Docker environment from repo Dockerfile
@@ -83,7 +99,6 @@ jobs:
         run: |
           set -euxo pipefail
           sudo chown -R "$(id -u):$(id -g)" .
-          find out -maxdepth 4
           rm -rf dist
           mkdir -p dist/neutos
           AMS_ZIP="$(find out -maxdepth 4 -type f -name "*.zip" ! -name "*-debug*" | head -n 1)"
@@ -105,12 +120,19 @@ jobs:
           printf "%s\n" "${{ steps.meta.outputs.tag }}" > dist/neutos/version.txt
           (cd dist && zip -r "../${{ steps.meta.outputs.tag }}.zip" .)
 
-      - name: Publish GitHub Release
+      - name: Upload Private Test Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.tag }}
+          path: ${{ steps.meta.outputs.tag }}.zip
+
+      - name: Publish Draft GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ${{ steps.meta.outputs.tag }}
+          draft: true
           body: |
-            Automated N-OS CFW release.
+            Private N-OS CFW test build with `sdmc:/neutos/` SD paths.
           files: |
             ${{ steps.meta.outputs.tag }}.zip
