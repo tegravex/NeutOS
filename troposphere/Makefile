@@ -1,12 +1,13 @@
-APPLICATIONS := daybreak haze reboot_to_payload
+TOPDIR ?= $(CURDIR)
 
-SUBFOLDERS := $(APPLICATIONS)
+SUBDIRS := daybreak reboot_to_payload
 
-TOPTARGETS := all clean
+.PHONY: all clean $(SUBDIRS)
 
-$(TOPTARGETS): $(SUBFOLDERS)
+all: $(SUBDIRS)
 
-$(SUBFOLDERS):
-	$(MAKE) -C $@ $(MAKECMDGOALS)
+$(SUBDIRS):
+	@$(MAKE) -C $@ all
 
-.PHONY: $(TOPTARGETS) $(SUBFOLDERS)
+clean:
+	@for dir in $(SUBDIRS); do $(MAKE) -C $$dir clean; done
