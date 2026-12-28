@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Build Python 2.7.18 + lz4==2.2.1 (already proven working!)
+# Build Python 2.7.18 + lz4==2.2.1 resolved live from PyPI
 RUN PY_HOST="https://www.""python.org" && \
     cd /tmp && \
     curl -fsSL "${PY_HOST}/ftp/python/2.7.18/Python-2.7.18.tgz" -o Python-2.7.18.tgz && \
@@ -44,14 +44,19 @@ RUN PY_HOST="https://www.""python.org" && \
     python2 -c "import lz4.block; print('lz4 OK')" && \
     rm -rf /tmp/Python-2.7.18 /tmp/Python-2.7.18.tgz /tmp/lz4.whl
 
-# Build hactool straight from GitHub (bypasses devkitPro 403 mirror completely)
+# Build hactool & Atmosphere-NX/libnx straight from GitHub (defines FsStorageForBatchRead)
 RUN GH_HOST="https://github.""com" && \
     git clone --depth=1 "${GH_HOST}/SciresM/hactool.git" /tmp/hactool && \
     cd /tmp/hactool && \
     cp config.mk.template config.mk && \
     make -j"$(nproc)" && \
     install -m 0755 hactool /usr/local/bin/hactool && \
-    rm -rf /tmp/hactool
+    rm -rf /tmp/hactool && \
+    git clone --depth=1 "${GH_HOST}/Atmosphere-NX/libnx.git" /tmp/libnx && \
+    cd /tmp/libnx && \
+    make -j"$(nproc)" && \
+    make install && \
+    rm -rf /tmp/libnx
 
 # Create non-root atmosphere user with passwordless sudo
 RUN useradd -m atmosphere && \
