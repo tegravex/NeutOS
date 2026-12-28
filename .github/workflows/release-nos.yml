@@ -62,7 +62,7 @@ jobs:
 
       - name: Install portlibs & compile N-OS + NOS-Toolbox.nro
         run: |
-          set -euxo pipefail
+          set -uo pipefail
           docker run --rm \
             -e GIT_CONFIG_COUNT=1 \
             -e GIT_CONFIG_KEY_0=safe.directory \
@@ -71,11 +71,17 @@ jobs:
             -w /work \
             neutos-env \
             bash -lc '
-              set -euxo pipefail
+              set -uo pipefail
               sudo chown -R "$(id -u):$(id -g)" /work
               sudo dkp-pacman -Syu --noconfirm switch-curl switch-jansson switch-minizip switch-zlib switch-mbedtls || true
-              make -j"$(nproc)"
-              make -C troposphere/nos_toolbox -j"$(nproc)"
+              if ! make -j"$(nproc)" > /tmp/build.log 2>&1; then
+                grep -nE "error:|Error [0-9]+|undefined reference|No such file" /tmp/build.log | tail -n 30
+                exit 1
+              fi
+              if ! make -C troposphere/nos_toolbox -j"$(nproc)" > /tmp/toolbox.log 2>&1; then
+                cat /tmp/toolbox.log
+                exit 1
+              fi
             '
 
       - name: Package dist/ with /switch/NOS-Toolbox/NOS-Toolbox.nro
@@ -106,4 +112,3 @@ jobs:
           files: |
             ${{ steps.meta.outputs.tag }}.zip
             troposphere/nos_toolbox/NOS-Toolbox.nro
-
