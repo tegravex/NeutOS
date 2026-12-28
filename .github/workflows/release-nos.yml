@@ -83,11 +83,19 @@ jobs:
         run: |
           set -euxo pipefail
           sudo chown -R "$(id -u):$(id -g)" .
+          find out -maxdepth 4
           rm -rf dist
           mkdir -p dist/neutos
-          AMS_OUT="$(find out -maxdepth 4 -type d -name "atmosphere-*" ! -name "*-debug" | head -n 1)"
-          if [ -n "$AMS_OUT" ] && [ -d "$AMS_OUT" ]; then
+          AMS_ZIP="$(find out -maxdepth 4 -type f -name "*.zip" ! -name "*-debug*" | head -n 1)"
+          AMS_OUT="$(find out -maxdepth 4 -type d \( -name "atmosphere-*" -o -name "neutos-*" \) ! -name "*-debug*" | head -n 1)"
+          if [ -n "$AMS_ZIP" ] && [ -f "$AMS_ZIP" ]; then
+            unzip -q "$AMS_ZIP" -d dist/
+          elif [ -n "$AMS_OUT" ] && [ -d "$AMS_OUT" ]; then
             cp -r "$AMS_OUT"/* dist/
+          else
+            PKG3="$(find out -type f -name "package3" | head -n 1)"
+            test -n "$PKG3"
+            cp "$PKG3" dist/neutos/package3
           fi
           if [ -d dist/atmosphere ]; then
             cp -a dist/atmosphere/. dist/neutos/
