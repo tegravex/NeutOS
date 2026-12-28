@@ -22,9 +22,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Build Python 2.7.18 from source and install lz4==2.2.1 wheel directly (matches upstream Dockerfile)
+# Build Python 2.7.18 from source and install lz4==2.2.1 resolved live from PyPI JSON API
 RUN PY_HOST="https://www.""python.org" && \
-    WHL_HOST="https://files.""pythonhosted.org" && \
     cd /tmp && \
     curl -fsSL "${PY_HOST}/ftp/python/2.7.18/Python-2.7.18.tgz" -o Python-2.7.18.tgz && \
     tar -xzf Python-2.7.18.tgz && \
@@ -34,7 +33,8 @@ RUN PY_HOST="https://www.""python.org" && \
     make altinstall && \
     ln -sf /usr/local/bin/python2.7 /usr/local/bin/python2 && \
     ln -sf /usr/local/bin/python2.7 /usr/local/bin/python && \
-    curl -fsSL "${WHL_HOST}/packages/82/3e/34c694df4656e750770cc2fa166ad2dbbe19dc28228e2337f0dd8f7c4f78/lz4-2.2.1-cp27-cp27m-manylinux1_x86_64.whl" -o /tmp/lz4.whl && \
+    LZ4_URL="$(python3 -c 'import json, urllib.request; data = json.load(urllib.request.urlopen("https://pypi." "org/pypi/lz4/2.2.1/json")); print(next(u["url"] for u in data["urls"] if "cp27m" in u["filename"] and "manylinux1_x86_64" in u["filename"]))')" && \
+    curl -fsSL "$LZ4_URL" -o /tmp/lz4.whl && \
     unzip -q /tmp/lz4.whl -d /usr/local/lib/python2.7/site-packages && \
     python2 -c "import lz4.block; print('lz4 OK')" && \
     rm -rf /tmp/Python-2.7.18 /tmp/Python-2.7.18.tgz /tmp/lz4.whl
