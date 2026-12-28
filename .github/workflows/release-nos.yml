@@ -60,7 +60,7 @@ jobs:
             docker build -t neutos-env -f Dockerfile "$EMPTY_CTX"
           fi
 
-      - name: Install portlibs & compile N-OS + NOS-Toolbox.nro
+      - name: Compile N-OS CFW
         run: |
           set -uo pipefail
           docker run --rm \
@@ -73,22 +73,17 @@ jobs:
             bash -lc '
               set -uo pipefail
               sudo chown -R "$(id -u):$(id -g)" /work
-              sudo dkp-pacman -Syu --noconfirm switch-libarchive || true
               if ! make -j"$(nproc)" > /tmp/build.log 2>&1; then
-                grep -nE "error:|Error [0-9]+|undefined reference|No such file" /tmp/build.log | tail -n 30
-                exit 1
-              fi
-              if ! make -C troposphere/nos_toolbox -j"$(nproc)" > /tmp/toolbox.log 2>&1; then
-                cat /tmp/toolbox.log
+                grep -B 5 -nE "error:|fatal error:|Error [0-9]+|undefined reference|No such file" /tmp/build.log | tail -n 40
                 exit 1
               fi
             '
 
-      - name: Package dist/ with /switch/NOS-Toolbox/NOS-Toolbox.nro
+      - name: Package dist/
         run: |
           set -euxo pipefail
           rm -rf dist
-          mkdir -p dist/switch/NOS-Toolbox dist/neutos
+          mkdir -p dist/neutos
           AMS_OUT="$(find out -maxdepth 4 -type d -name "atmosphere-out" | head -n 1)"
           if [ -n "$AMS_OUT" ] && [ -d "$AMS_OUT" ]; then
             cp -r "$AMS_OUT"/* dist/
@@ -98,7 +93,6 @@ jobs:
             rm -rf dist/atmosphere
           fi
           test -s dist/neutos/package3
-          cp troposphere/nos_toolbox/NOS-Toolbox.nro dist/switch/NOS-Toolbox/NOS-Toolbox.nro
           printf "%s\n" "${{ steps.meta.outputs.tag }}" > dist/neutos/version.txt
           (cd dist && zip -r "../${{ steps.meta.outputs.tag }}.zip" .)
 
@@ -108,7 +102,6 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ${{ steps.meta.outputs.tag }}
           body: |
-            Automated N-OS release including `NOS-Toolbox.nro` in `/switch/NOS-Toolbox/NOS-Toolbox.nro`.
+            Automated N-OS CFW release.
           files: |
             ${{ steps.meta.outputs.tag }}.zip
-            troposphere/nos_toolbox/NOS-Toolbox.nro
