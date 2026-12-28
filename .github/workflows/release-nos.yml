@@ -85,7 +85,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" .
           rm -rf dist
           mkdir -p dist/neutos
-          AMS_OUT="$(find out -maxdepth 4 -type d -name "atmosphere-out" | head -n 1)"
+          AMS_OUT="$(find out -maxdepth 4 -type d -name "atmosphere-*" ! -name "*-debug" | head -n 1)"
           if [ -n "$AMS_OUT" ] && [ -d "$AMS_OUT" ]; then
             cp -r "$AMS_OUT"/* dist/
           fi
