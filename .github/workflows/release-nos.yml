@@ -11,10 +11,6 @@ on:
         required: false
         default: ""
         type: string
-  push:
-    branches: [master]
-    paths:
-      - "delay.txt"
 
 jobs:
   release-nos:
@@ -132,18 +128,19 @@ jobs:
           printf "%s\n" "${{ steps.meta.outputs.tag }}" > dist/neutos/version.txt
           (cd dist && zip -r "../${{ steps.meta.outputs.tag }}.zip" .)
 
-      - name: Upload Build Artifact
+      - name: Upload Test Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.meta.outputs.tag }}
           path: ${{ steps.meta.outputs.tag }}.zip
 
-      - name: Publish GitHub Release
+      - name: Create Draft GitHub Release (hidden until tested)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ${{ steps.meta.outputs.tag }}
+          draft: true
           body: |
-            Open-source N-OS CFW release (`sdmc:/neutos/`, `neutos.bin`, `fss0=neutos/package3`, and `|N-OS` version branding).
+            N-OS CFW build (`sdmc:/neutos/`, `neutos.bin`, `fss0=neutos/package3`, and `|N-OS` version branding).
           files: |
             ${{ steps.meta.outputs.tag }}.zip
