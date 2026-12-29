@@ -37,16 +37,30 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Brand System Settings version as N-OS
+      - name: Brand System Settings & all SD paths as neutos
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          for p in Path("stratosphere/ams_mitm").rglob("*.cpp"):
-              text = p.read_text(encoding="utf-8", errors="ignore")
-              if "|AMS " in text:
-                  p.write_text(text.replace("|AMS ", "|N-OS "), encoding="utf-8")
-                  print("Branded:", p)
+          exts = {".cpp", ".c", ".hpp", ".h", ".s", ".S"}
+          folders = ["fusee", "stratosphere", "exosphere", "mesosphere", "troposphere", "libraries"]
+
+          for folder in folders:
+              root = Path(folder)
+              if not root.exists():
+                  continue
+              for p in root.rglob("*"):
+                  if p.suffix not in exts or not p.is_file():
+                      continue
+                  text = p.read_text(encoding="utf-8", errors="ignore")
+                  new_text = (
+                      text.replace("|AMS ", "|N-OS ")
+                          .replace("sdmc:/atmosphere", "sdmc:/neutos")
+                          .replace('"/atmosphere', '"/neutos')
+                  )
+                  if new_text != text:
+                      p.write_text(new_text, encoding="utf-8")
+                      print("Updated:", p)
           PY
 
       - name: Build Docker environment
@@ -75,17 +89,17 @@ jobs:
               fi
             '
 
-      - name: Package dist/ with neutos.bin & default folders
+      - name: Package dist/ with neutos/ folder & neutos.bin
         run: |
           set -euxo pipefail
           sudo chown -R "$(id -u):$(id -g)" .
           rm -rf dist
-          mkdir -p dist/atmosphere/hosts \
-                   dist/atmosphere/automatic_backups \
-                   dist/atmosphere/contents \
-                   dist/atmosphere/config \
-                   dist/atmosphere/exefs_patches \
-                   dist/atmosphere/kip_patches \
+          mkdir -p dist/neutos/hosts \
+                   dist/neutos/automatic_backups \
+                   dist/neutos/contents \
+                   dist/neutos/config \
+                   dist/neutos/exefs_patches \
+                   dist/neutos/kip_patches \
                    dist/bootloader/payloads \
                    dist/switch
 
@@ -94,12 +108,17 @@ jobs:
             unzip -q "$AMS_ZIP" -d dist/
           fi
 
+          if [ -d dist/atmosphere ]; then
+            cp -a dist/atmosphere/. dist/neutos/
+            rm -rf dist/atmosphere
+          fi
+
           FUSEE_BIN="$(find out -type f -name "fusee.bin" | head -n 1)"
           test -n "$FUSEE_BIN"
           cp "$FUSEE_BIN" dist/neutos.bin
           cp "$FUSEE_BIN" dist/bootloader/payloads/neutos.bin
 
-          cat <<'EOF' > dist/atmosphere/hosts/emummc.txt
+          cat <<'EOF' > dist/neutos/hosts/emummc.txt
           # Block Nintendo telemetry & update servers on emuMMC
           127.0.0.1 *nintendo.*
           127.0.0.1 *nintendo-europe.com
@@ -108,24 +127,23 @@ jobs:
           95.216.149.205 *ctest.cdn.nintendo.net
           EOF
 
-          test -s dist/atmosphere/package3
+          test -s dist/neutos/package3
           test -s dist/neutos.bin
-          printf "%s\n" "${{ steps.meta.outputs.tag }}" > dist/atmosphere/version.txt
+          printf "%s\n" "${{ steps.meta.outputs.tag }}" > dist/neutos/version.txt
           (cd dist && zip -r "../${{ steps.meta.outputs.tag }}.zip" .)
 
-      - name: Upload Private Test Artifact
+      - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.meta.outputs.tag }}
           path: ${{ steps.meta.outputs.tag }}.zip
 
-      - name: Publish Draft GitHub Release
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ${{ steps.meta.outputs.tag }}
-          draft: true
           body: |
-            Private N-OS CFW build with `neutos.bin`, `|N-OS` version branding, and preconfigured `hosts/emummc.txt`.
+            Open-source N-OS CFW release (`sdmc:/neutos/`, `neutos.bin`, `fss0=neutos/package3`, and `|N-OS` version branding).
           files: |
             ${{ steps.meta.outputs.tag }}.zip
